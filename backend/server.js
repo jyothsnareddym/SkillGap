@@ -139,13 +139,19 @@ app.get('/api/db-tables-health', async (req, res) => {
   }
 });
 
+
+  
+
+
+const Parser = require('rss-parser');
+const parser = new Parser();
+
 const NEWS_CATEGORIES = {
   technology: 'technology AI software',
-  hiring: 'hiring',
-  layoffs: 'tech layoffs',
+  hiring: 'technology jobs hiring',
+  layoffs: 'technology company layoffs',
   skills: 'programming developer skills',
 };
-  
 
 app.get('/api/news', async (req, res) => {
   try {
@@ -163,33 +169,28 @@ app.get('/api/news', async (req, res) => {
     }
 
     const params = new URLSearchParams({
-      query,
-      tags: 'story',
-      hitsPerPage: '10',
+      q: query,
+      hl: 'en-IN',
+      gl: 'IN',
+      ceid: 'IN:en',
     });
 
-    const response = await fetch(
-      `https://hn.algolia.com/api/v1/search?${params}`
-    );
+    const feedUrl =
+      `https://news.google.com/rss/search?${params.toString()}`;
 
-    if (!response.ok) {
-      return res.status(502).json({
-        error: 'News provider request failed',
-      });
-    }
+    const feed = await parser.parseURL(feedUrl);
 
-    const data = await response.json();
-
-    const articles = (data.hits || [])
-      .filter((item) => item.title && item.url)
-      .map((item) => ({
-        id: item.objectID,
+    const articles = (feed.items || [])
+      .filter((item) => item.title && item.link)
+      .slice(0, 10)
+      .map((item, index) => ({
+        id: item.guid || item.link || String(index),
         title: item.title,
-        url: item.url,
-        source: 'Hacker News',
-        author: item.author || 'Unknown',
-        publishedAt: item.created_at || null,
-        points: item.points || 0,
+        url: item.link,
+        source: item.creator || item.source?.title || 'Google News',
+        author: item.creator || 'Unknown',
+        publishedAt: item.isoDate || item.pubDate || null,
+        points: 0,
       }));
 
     res.json({
@@ -198,13 +199,14 @@ app.get('/api/news', async (req, res) => {
       articles,
     });
   } catch (error) {
-    console.error('News API error:', error.message);
+    console.error('Google News RSS error:', error.message);
 
     res.status(500).json({
       error: 'Unable to fetch news right now.',
     });
   }
 });
+
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`SkillGap backend running on port ${PORT}`);
