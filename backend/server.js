@@ -145,6 +145,8 @@ app.get('/api/db-tables-health', async (req, res) => {
 
 const Parser = require('rss-parser');
 const parser = new Parser();
+const newsCache = new Map();
+const CACHE_DURATION = 15 * 60 * 1000;
 
 const NEWS_CATEGORIES = {
   technology: 'technology AI software',
@@ -152,6 +154,7 @@ const NEWS_CATEGORIES = {
   layoffs: 'technology company layoffs',
   skills: 'programming developer skills',
 };
+
 
 app.get('/api/news', async (req, res) => {
   try {
@@ -165,6 +168,17 @@ app.get('/api/news', async (req, res) => {
       return res.status(400).json({
         error: 'Invalid category',
         availableCategories: Object.keys(NEWS_CATEGORIES),
+      });
+    }
+
+    const cached = newsCache.get(category);
+
+    if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
+      return res.json({
+        category,
+        totalResults: cached.articles.length,
+        articles: cached.articles,
+        cached: true,
       });
     }
 
@@ -193,19 +207,27 @@ app.get('/api/news', async (req, res) => {
         points: 0,
       }));
 
+    newsCache.set(category, {
+      articles,
+      timestamp: Date.now(),
+    });
+
     res.json({
       category,
       totalResults: articles.length,
       articles,
+      cached: false,
     });
+
   } catch (error) {
     console.error('Google News RSS error:', error.message);
 
-    res.status(500).json({
-      error: 'Unable to fetch news right now.',
+    res.status(502).json({
+      error: 'Unable to fetch news right now. Please try again later.',
     });
   }
 });
+
 
 
 app.listen(PORT, '0.0.0.0', () => {
